@@ -18,11 +18,7 @@ if [[ ${#} -eq 2 && ${1} == "install" ]]; then
         exit 0
     else
         SITE_NAME=${2}
-        if [[ "${SITE_NAME}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
-            CONF_FILE=${SCRIPT_PATH}/${V2RAY_CONF}
-        else
-            CONF_FILE=${SCRIPT_PATH}/${V2RAY_CONF}
-        fi
+        CONF_FILE=${SCRIPT_PATH}/${V2RAY_CONF}
         if [ ! -f ${CONF_FILE} ]; then
             log_error "There is no v2ray config file [${CONF_FILE}]"
             exit 1

@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+CUR_USER=${SUDO_USER:-$(whoami)}
+HOME_PATH=$(getent passwd "${CUR_USER}" | cut -d: -f6)
+SCRIPT_PATH=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+SCRIPT_NAME=$(basename "$(readlink -f "${BASH_SOURCE[0]}")")
+source "${SCRIPT_PATH}/../logging.sh"
+
+TEMPLATE=${SCRIPT_PATH}/xray_config.json
+CONFIG=/usr/local/etc/xray/config.json
+XRAY=/usr/local/bin/xray
+INSTALLER=https://github.com/XTLS/Xray-install/raw/main/install-release.sh
+
+function help() {
+    log_error "Usage: ${SCRIPT_NAME} install SITE_NAME_OR_IP | uninstall"
+    exit 1
+}
+
+function uninstall_xray() {
+    if [[ ! -x ${XRAY} ]]; then
+        log_info "xray is not installed yet"
+        return 0
+    fi
+
+    log_info "uninstalling xray..."
+    command -v curl > /dev/null 2>&1 || log_fatal "curl is required to uninstall xray"
+
+    local tmp
+    tmp=$(mktemp)
+    trap 'rm -f "${tmp}"' EXIT
+    curl -fsSL "${INSTALLER}" -o "${tmp}"
+    log_exec "bash \"${tmp}\" remove"
+    log_info "xray uninstallation completed successfully"
+}
+
+if [[ ${EUID} -ne 0 ]]; then
+    exec sudo -E bash "${BASH_SOURCE[0]}" "$@"
+fi
+
+if [[ $# -eq 1 && ${1} == uninstall ]]; then
+    log_info "stopping xray service..."
+    systemctl disable --now xray > /dev/null 2>&1 || true
+    uninstall_xray
+    exit 0
+fi
+
+if [[ $# -ne 2 || ${1} != install ]]; then
+    help
+fi
+
+HOST=${2}
+CERT_FILE=${HOME_PATH}/cert/${HOST}.fullchain.pem
+KEY_FILE=${HOME_PATH}/cert/${HOST}.privkey.pem
+
+log_info "checking xray installation requirements..."
+if [[ ! -s ${CERT_FILE} || ! -s ${KEY_FILE} ]]; then
+    log_fatal "Missing TLS certificate or private key: ${CERT_FILE}, ${KEY_FILE}"
+fi
+
+for dependency in curl openssl python3; do
+    if ! command -v "${dependency}" > /dev/null 2>&1; then
+        log_fatal "Required command not found: ${dependency}"
+    fi
+done
+
+### Install xray
+log_info "installing xray..."
+if [[ ! -x ${XRAY} ]]; then
+    tmp=$(mktemp)
+    trap 'rm -f "${tmp}"' EXIT
+    log_info "Downloading Xray installation script..."
+    curl -fsSL "${INSTALLER}" -o "${tmp}"
+    log_exec "bash \"${tmp}\" install"
+fi
+
+### Generate xray credentials
+log_info "generating xray credentials..."
+UUID=$("${XRAY}" uuid)
+KEYS=$("${XRAY}" x25519)
+PRIVATE=$(awk -F': *' '/^PrivateKey:/ {print $2; exit}' <<< "${KEYS}")
+PUBLIC=$(awk -F': *' '/^(Password|PublicKey):/ {print $2; exit}' <<< "${KEYS}")
+SHORT_ID=$(openssl rand -hex 8)
+HY2_PASSWORD=$(openssl rand -hex 24)
+
+if [[ -z ${PRIVATE} || -z ${PUBLIC} ]]; then
+    log_fatal "Xray x25519 key generation failed"
+fi
+
+### Configure xray
+log_info "configuring xray..."
+log_exec "install -d -m 0755 /usr/local/etc/xray /var/log/xray"
+
+export UUID PRIVATE SHORT_ID HY2_PASSWORD CERT_FILE KEY_FILE
+python3 - "${TEMPLATE}" "${CONFIG}" <<'PY'
+import json
+import os
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as config_file:
+    config = json.load(config_file)
+
+replacements = {
+    "__UUID__": os.environ["UUID"],
+    "__REALITY_PRIVATE_KEY__": os.environ["PRIVATE"],
+    "__REALITY_SHORT_ID__": os.environ["SHORT_ID"],
+    "__HY2_PASSWORD__": os.environ["HY2_PASSWORD"],
+    "__CERT_FILE__": os.environ["CERT_FILE"],
+    "__KEY_FILE__": os.environ["KEY_FILE"],
+}
+
+
+def replace_placeholders(value):
+    if isinstance(value, dict):
+        return {key: replace_placeholders(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [replace_placeholders(item) for item in value]
+    if isinstance(value, str):
+        for placeholder, replacement in replacements.items():
+            value = value.replace(placeholder, replacement)
+    return value
+
+
+config = replace_placeholders(config)
+with open(sys.argv[2], "w", encoding="utf-8") as config_file:
+    json.dump(config, config_file, indent=2)
+    config_file.write("\n")
+PY
+
+log_exec "chmod 0600 \"${CONFIG}\""
+
+### Validate and start xray
+log_info "validating xray configuration..."
+log_exec "${XRAY} run -test -config \"${CONFIG}\""
+log_exec "systemctl enable xray"
+log_exec "systemctl restart xray"
+log_info "xray installation completed successfully"
+
+printf '%s\n' "VLESS + REALITY + Vision
+  Address: ${HOST}
+  Port: TCP/9990
+  UUID: ${UUID}
+  SNI: www.microsoft.com
+  Public key: ${PUBLIC}
+  Short ID: ${SHORT_ID}
+  Link: vless://${UUID}@${HOST}:9990?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.microsoft.com&fp=chrome&pbk=${PUBLIC}&sid=${SHORT_ID}&type=tcp#VLESS-Reality
+
+Hysteria2
+  Address: ${HOST}
+  Port: UDP/9999
+  Password: ${HY2_PASSWORD}
+  Link: hysteria2://${HY2_PASSWORD}@${HOST}:9999/?sni=${HOST}&alpn=h3#Hysteria2"
