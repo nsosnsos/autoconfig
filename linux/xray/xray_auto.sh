@@ -3,13 +3,18 @@ set -Eeuo pipefail
 
 CUR_USER=${SUDO_USER:-$(whoami)}
 HOME_PATH=$(getent passwd "${CUR_USER}" | cut -d: -f6)
+CUR_GROUP=$(id -gn "${CUR_USER}")
 SCRIPT_PATH=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
 SCRIPT_NAME=$(basename "$(readlink -f "${BASH_SOURCE[0]}")")
 source "${SCRIPT_PATH}/../logging.sh"
 
 TEMPLATE=${SCRIPT_PATH}/xray_config.json
-CONFIG=/usr/local/etc/xray/config.json
+XRAY_CONFIG_PATH=/usr/local/etc/xray
+XRAY_CONFIG=${XRAY_CONFIG_PATH}/config.json
+XRAY_LOG_PATH=/var/log/xray
 XRAY=/usr/local/bin/xray
+SERVICE_OVERRIDE_DIR=/etc/systemd/system/xray.service.d
+SERVICE_OVERRIDE=${SERVICE_OVERRIDE_DIR}/20-run-as-current-user.conf
 INSTALLER=https://github.com/XTLS/Xray-install/raw/main/install-release.sh
 
 function help() {
@@ -41,6 +46,11 @@ fi
 if [[ $# -eq 1 && ${1} == uninstall ]]; then
     log_info "stopping xray service..."
     systemctl disable --now xray > /dev/null 2>&1 || true
+
+    log_info "removing xray service user override..."
+    rm -f "${SERVICE_OVERRIDE}"
+    systemctl daemon-reload
+
     uninstall_xray
     exit 0
 fi
@@ -89,10 +99,11 @@ fi
 
 ### Configure xray
 log_info "configuring xray..."
-log_exec "install -d -m 0755 /usr/local/etc/xray /var/log/xray"
+log_exec "install -d -o \"${CUR_USER}\" -g \"${CUR_GROUP}\" -m 0755 ${XRAY_CONFIG_PATH}"
+log_exec "install -d -o \"${CUR_USER}\" -g \"${CUR_GROUP}\" -m 0750 ${XRAY_LOG_PATH}"
 
 export UUID PRIVATE SHORT_ID HY2_PASSWORD CERT_FILE KEY_FILE
-python3 - "${TEMPLATE}" "${CONFIG}" <<'PY'
+python3 - "${TEMPLATE}" "${XRAY_CONFIG}" <<'PY'
 import json
 import os
 import sys
@@ -127,11 +138,30 @@ with open(sys.argv[2], "w", encoding="utf-8") as config_file:
     config_file.write("\n")
 PY
 
-log_exec "chmod 0600 \"${CONFIG}\""
+log_exec "chown \"${CUR_USER}:${CUR_GROUP}\" \"${XRAY_CONFIG}\""
+log_exec "chmod 0600 \"${XRAY_CONFIG}\""
+log_exec "touch ${XRAY_LOG_PATH}/access.log"
+log_exec "touch ${XRAY_LOG_PATH}/error.log"
+log_exec "chown -R \"${CUR_USER}:${CUR_GROUP}\" ${XRAY_LOG_PATH}"
+log_exec "chmod 0600 ${XRAY_LOG_PATH}/access.log"
+log_exec "chmod 0600 ${XRAY_LOG_PATH}/error.log"
+
+### Run xray as the current user
+log_info "configuring xray service user..."
+log_exec "install -d -m 0755 \"${SERVICE_OVERRIDE_DIR}\""
+
+cat > "${SERVICE_OVERRIDE}" <<EOF
+[Service]
+User=${CUR_USER}
+Group=${CUR_GROUP}
+EOF
+
+log_exec "chmod 0644 \"${SERVICE_OVERRIDE}\""
+log_exec "systemctl daemon-reload"
 
 ### Validate and start xray
 log_info "validating xray configuration..."
-log_exec "${XRAY} run -test -config \"${CONFIG}\""
+log_exec "${XRAY} run -test -config \"${XRAY_CONFIG}\""
 log_exec "systemctl enable xray"
 log_exec "systemctl restart xray"
 log_info "xray installation completed successfully"
