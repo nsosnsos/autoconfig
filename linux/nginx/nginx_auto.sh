@@ -8,8 +8,7 @@ SCRIPT_PATH=$(dirname $(readlink -f "${BASH_SOURCE[0]}"))
 SCRIPT_NAME=$(basename $(readlink -f "${BASH_SOURCE[0]}"))
 source ${SCRIPT_PATH}/../logging.sh
 CERT_PATH=${HOME_PATH}/cert
-SITE_CONF_FILE=${SCRIPT_PATH}/nginx_site.conf
-WEB_NAME=hallelujah
+SITE_CONF_FILE=${SCRIPT_PATH}/nginx.conf
 CERT=cert.pem
 FULLCHAIN=fullchain.pem
 PRIVKEY=privkey.pem
@@ -29,18 +28,16 @@ if [[ ${#} -eq 2 && ${1} == "install" ]]; then
         NGINX_PATH=/etc/nginx
         WORK_DIR=workspace
         if [ ! -f ${SITE_CONF_FILE} ]; then
-            log_error "There is no nginx site config file"
+            log_error "There is no nginx config file"
             exit 1
         fi
     fi
-elif [[ ${#} -eq 2 && ${1} == "uninstall" ]]; then
+elif [[ ${#} -eq 1 && ${1} == "uninstall" ]]; then
     if type nginx > /dev/null 2>&1 ; then
-        SITE_NAME=${2}
         log_info "uninstalling nginx..."
         log_exec "sudo apt purge nginx-* -y"
         log_exec "sudo apt autoremove -y"
-        bash ${SCRIPT_PATH}/cert_auto.sh uninstall ${SITE_NAME}
-        log_exec "sudo rm -rf ${CERT_PATH}"
+        bash ${SCRIPT_PATH}/cert_auto.sh uninstall ${CERT_PATH}
         exit 0
     else
         log_info "nginx is not installed yet"
@@ -95,7 +92,6 @@ if ! grep -Fq "client_max_body_size" ${NGINX_PATH}/nginx.conf; then
 fi
 log_debug "Configuring nginx site..."
 sudo sed -i "s|SITE_NAME|${SITE_NAME}|g" ${NGINX_PATH}/sites-available/${SITE_NAME}
-sudo sed -i "s|WEB_NAME|${WEB_NAME}|g" ${NGINX_PATH}/sites-available/${SITE_NAME}
 sudo sed -i "s|SITE_PATH|${HOST_PATH}|g" ${NGINX_PATH}/sites-available/${SITE_NAME}
 sudo sed -i "s|SITE_CERT|${CERT_PATH}/${SITE_NAME}.${CERT}|g" ${NGINX_PATH}/sites-available/${SITE_NAME}
 sudo sed -i "s|SITE_FULLCHAIN|${CERT_PATH}/${SITE_NAME}.${FULLCHAIN}|g" ${NGINX_PATH}/sites-available/${SITE_NAME}
