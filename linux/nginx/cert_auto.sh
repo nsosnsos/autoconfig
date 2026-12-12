@@ -51,7 +51,7 @@ if [[ ${#} == 2 && ${1} == "uninstall" ]]; then
     sudo apt purge certbot -y
     sudo apt autoremove -y
     CERT_PATH=${2}
-    rm -rf ${CERT_PATH}
+    sudo rm -rf ${CERT_PATH}
     exit 0
 elif [[ ${#} -eq 3 && ${1} == "install" ]]; then
     CERT_PATH=${2}

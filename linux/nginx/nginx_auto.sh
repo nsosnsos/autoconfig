@@ -32,14 +32,12 @@ if [[ ${#} -eq 2 && ${1} == "install" ]]; then
             exit 1
         fi
     fi
-elif [[ ${#} -eq 2 && ${1} == "uninstall" ]]; then
+elif [[ ${#} -eq 1 && ${1} == "uninstall" ]]; then
     if type nginx > /dev/null 2>&1 ; then
-        SITE_NAME=${2}
         log_info "uninstalling nginx..."
         log_exec "sudo apt purge nginx-* -y"
         log_exec "sudo apt autoremove -y"
-        bash ${SCRIPT_PATH}/cert_auto.sh uninstall ${SITE_NAME}
-        log_exec "sudo rm -rf ${CERT_PATH}"
+        bash ${SCRIPT_PATH}/cert_auto.sh uninstall ${CERT_PATH}
         exit 0
     else
         log_info "nginx is not installed yet"

@@ -21,8 +21,8 @@ function auto_uninstall () {
     bash ${SCRIPT_PATH}/redis/redis_auto.sh ${1}
     bash ${SCRIPT_PATH}/mariadb/mariadb_auto.sh ${1}
     bash ${SCRIPT_PATH}/notebook/nb_auto.sh ${1}
-    bash ${SCRIPT_PATH}/v2ray/v2ray_auto.sh ${1}
     bash ${SCRIPT_PATH}/xray/xray_auto.sh ${1}
+    bash ${SCRIPT_PATH}/v2ray/v2ray_auto.sh ${1}
     bash ${SCRIPT_PATH}/shellinabox/sh_auto.sh ${1}
     bash ${SCRIPT_PATH}/nginx/nginx_auto.sh ${1}
     bash ${SCRIPT_PATH}/system/sys_auto.sh ${1}
@@ -30,14 +30,14 @@ function auto_uninstall () {
     exit 0
 }
 
-if [[ ${#} -lt 1 || ${#} -gt 2 || (${1} != 'install' && ${1} != 'uninstall') ]]; then
-    help
-elif [[ ${1} == 'uninstall' ]]; then
-    auto_uninstall ${1}
-elif [ ${#} -eq 2 ]; then
+if [[ ${#} -eq 2 && ${1} == 'install' ]]; then
     SITE_NAME=${2}
+elif [[ ${#} -eq 1 && ${1} == 'uninstall' ]]; then
+    auto_uninstall ${1}
+    exit 0
 else
-    read -p "Enter site name: " SITE_NAME
+    help
+    exit 1
 fi
 
 log_info "=== Begin to config vps automatically ..."

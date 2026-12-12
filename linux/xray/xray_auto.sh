@@ -13,7 +13,7 @@ XRAY=/usr/local/bin/xray
 INSTALLER=https://github.com/XTLS/Xray-install/raw/main/install-release.sh
 
 function help() {
-    log_error "Usage: ${SCRIPT_NAME} install SITE_NAME_OR_IP | uninstall"
+    log_error "Usage: ${SCRIPT_NAME} install SITE_NAME | uninstall"
     exit 1
 }
 
@@ -79,7 +79,7 @@ log_info "generating xray credentials..."
 UUID=$("${XRAY}" uuid)
 KEYS=$("${XRAY}" x25519)
 PRIVATE=$(awk -F': *' '/^PrivateKey:/ {print $2; exit}' <<< "${KEYS}")
-PUBLIC=$(awk -F': *' '/^(Password|PublicKey):/ {print $2; exit}' <<< "${KEYS}")
+PUBLIC=$(grep -oP '\(PublicKey\):\s*\K\S+' <<< "${KEYS}")
 SHORT_ID=$(openssl rand -hex 8)
 HY2_PASSWORD=$(openssl rand -hex 24)
 
