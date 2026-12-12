@@ -49,9 +49,9 @@ if [[ $# -ne 2 || ${1} != install ]]; then
     help
 fi
 
-HOST=${2}
-CERT_FILE=${HOME_PATH}/cert/${HOST}.fullchain.pem
-KEY_FILE=${HOME_PATH}/cert/${HOST}.privkey.pem
+SITE_NAME=${2}
+CERT_FILE=${HOME_PATH}/cert/${SITE_NAME}.fullchain.pem
+KEY_FILE=${HOME_PATH}/cert/${SITE_NAME}.privkey.pem
 
 log_info "checking xray installation requirements..."
 if [[ ! -s ${CERT_FILE} || ! -s ${KEY_FILE} ]]; then
@@ -137,16 +137,16 @@ log_exec "systemctl restart xray"
 log_info "xray installation completed successfully"
 
 printf '%s\n' "VLESS + REALITY + Vision
-  Address: ${HOST}
+  Address: ${SITE_NAME}
   Port: TCP/9990
   UUID: ${UUID}
   SNI: www.microsoft.com
   Public key: ${PUBLIC}
   Short ID: ${SHORT_ID}
-  Link: vless://${UUID}@${HOST}:9990?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.microsoft.com&fp=chrome&pbk=${PUBLIC}&sid=${SHORT_ID}&type=tcp#VLESS-Reality
+  Link: vless://${UUID}@${SITE_NAME}:9990?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.microsoft.com&fp=chrome&pbk=${PUBLIC}&sid=${SHORT_ID}&type=tcp#VLESS-Reality
 
 Hysteria2
-  Address: ${HOST}
+  Address: ${SITE_NAME}
   Port: UDP/9999
   Password: ${HY2_PASSWORD}
-  Link: hysteria2://${HY2_PASSWORD}@${HOST}:9999/?sni=${HOST}&alpn=h3#Hysteria2"
+  Link: hysteria2://${HY2_PASSWORD}@${SITE_NAME}:9999/?sni=${SITE_NAME}&alpn=h3#Hysteria2"
